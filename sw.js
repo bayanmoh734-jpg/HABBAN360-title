@@ -2,7 +2,7 @@
 // First visit (online): every file of the app is saved on the device.
 // Later visits: the app opens from that copy instantly, with or without internet,
 // and quietly refreshes the copy in the background when a connection is available.
-const CACHE = 'kathab-title-v3';
+const CACHE = 'kathab-title-v5';
 const FILES = ['./', './index.html', './manifest.webmanifest', './sw.js', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
