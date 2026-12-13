@@ -108,6 +108,11 @@
   .progress{height:4px;background:var(--line);border-radius:2px;margin-top:8px;overflow:hidden}
   .progress i{display:block;height:100%;width:0;background:var(--accent)}
   [dir=rtl] .progress{direction:ltr}
+  .offline{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#8fe3a8;border:1px solid #2c5a3a;background:#15241b;border-radius:999px;padding:3px 9px;white-space:nowrap}
+  .a2hs{position:fixed;inset-inline:12px;bottom:12px;z-index:40;background:#1d2333;border:1px solid var(--accent);border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start;box-shadow:0 10px 30px rgba(0,0,0,.5);line-height:1.5}
+  .a2hs b{display:block;margin-bottom:2px}
+  .a2hs .x{margin-inline-start:auto;background:none;border:0;color:var(--muted);font-size:20px;line-height:1;cursor:pointer;padding:0 4px}
+  .a2hs .ic{display:inline-block;width:18px;height:18px;vertical-align:-4px}
   .drop{position:fixed;inset:0;background:rgba(73,99,246,.18);border:3px dashed var(--accent);display:none;align-items:center;justify-content:center;font-size:18px;z-index:60;pointer-events:none}
   @media (max-width: 900px){
     .app{display:block;height:auto;min-height:100vh}
@@ -130,6 +135,7 @@
       <button data-preset="vertical" class="on" data-i18n="vertical">Vertical 9:16</button>
       <button data-preset="horizontal" data-i18n="horizontal">Horizontal 16:9</button>
     </div>
+    <span class="offline" id="offlineBadge" hidden></span>
     <div class="spacer"></div>
     <button class="btn lang" id="langBtn" title="English / العربية">العربية</button>
     <button class="btn" id="btnReset" data-i18n="reset">Reset</button>
@@ -182,6 +188,7 @@
 </div>
 <div class="toast" id="toast"><span id="toastMsg"></span><div class="progress"><i id="toastBar"></i></div></div>
 <div class="drop" id="drop" data-i18n="dropHere"></div>
+<div class="a2hs" id="a2hs" hidden><div><b id="a2hsTitle"></b><span id="a2hsText"></span></div><button class="x" id="a2hsX" aria-label="Close">×</button></div>
 
 <video id="bgVid" class="hiddenmedia" muted loop playsinline preload="auto"></video>
 <input type="file" id="fileJson" accept=".json,application/json" hidden>
@@ -755,6 +762,7 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
  *     canvas, fps: 25, frames: 250,
  *     render: f => tpl.render(f),            // draw frame f on the canvas
  *     before: async f => {},                 // optional: e.g. seek a background video
+ *     driver: async encodeFrame => {},       // optional: decides the order/timing; must call encodeFrame(f) for f = 0..frames-1
  *     audio: audioBuffer,                    // optional AudioBuffer (any rate; resampled to 48 kHz by caller)
  *     onProgress: p => {}                    // 0..1
  *   });
@@ -953,15 +961,19 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
     }
 
     const keyEvery = Math.max(1, Math.round(fps * 2));
-    for (let f = 0; f < frames; f++) {
+    const encodeFrame = async f => {
       if (encErr) throw encErr;
-      if (o.before) await o.before(f);
       render(f);
       const vf = new VideoFrame(canvas, { timestamp: Math.round(f * 1e6 / fps), duration: Math.round(1e6 / fps), alpha: 'discard' });
       ve.encode(vf, { keyFrame: f % keyEvery === 0 });
       vf.close();
       while (ve.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 2));
-      if (o.onProgress && f % 3 === 0) { o.onProgress((f + 1) / frames); await new Promise(r => setTimeout(r, 0)); }
+      if (o.onProgress && f % 3 === 0) { o.onProgress((f + 1) / frames, f + 1); await new Promise(r => setTimeout(r, 0)); }
+    };
+    if (o.driver) await o.driver(encodeFrame);
+    else for (let f = 0; f < frames; f++) {
+      if (o.before) await o.before(f);
+      await encodeFrame(f);
     }
     await ve.flush(); ve.close();
     if (encErr) throw encErr;
@@ -1002,6 +1014,10 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
       footageSound: 'Footage sound', safeZones: 'Safe zones', playTitle: 'Play / pause (Space)',
       keysHint: 'Space = play · ← → = step one frame · drop a video or image anywhere to use it as the background',
       dropHere: 'Drop to use as background',
+      offlineReady: '✓ Works offline',
+      a2hsTitle: 'Use it without internet',
+      a2hsText: 'Tap the Share button {share} then “Add to Home Screen”. Open it once from the new icon while online — after that it works offline.',
+      a2hsTextOther: 'Install it from your browser menu (“Install app” / “Add to Home screen”). After this first visit it also works offline.',
       groups: { 'Quick switches': 'Quick switches', Content: 'Content', Colors: 'Colors', Font: 'Font', 'Title box': 'Title box', Logo: 'Logo', Source: 'Source', Glow: 'Glow', Timing: 'Timing', Background: 'Background' },
       labels: {},
       options: {
@@ -1039,7 +1055,7 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
       tLoaded: 'Settings loaded', tBadJson: 'That file is not a valid settings JSON',
       tFont: n => `Font “${n}” loaded — it is saved with your settings`, tBadFont: 'Could not read that font file',
       tNoMp4: 'This browser cannot make MP4 files — use Chrome or Edge, or export a PNG sequence',
-      tReadSound: 'Reading footage sound…', tEncoding: (a, b) => `Encoding MP4 — frame ${a} / ${b}`,
+      tReadSound: 'Reading footage sound…', tEncoding: (a, b) => `Encoding MP4 — frame ${a} / ${b}`, tLeft: s => ` · about ${s}s left`,
       tMp4Done: (d, s, snd) => `MP4 saved — ${d} frames in ${s}s${snd ? ' · with sound' : ''}`,
       tMp4Fail: m => 'MP4 export failed: ' + m,
       noteOpus: 'Audio is Opus (this browser has no AAC encoder). Plays in VLC/Chrome; Premiere may need it converted.',
@@ -1058,6 +1074,10 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
       footageSound: 'صوت الفيديو', safeZones: 'المناطق الآمنة', playTitle: 'تشغيل / إيقاف (مسافة)',
       keysHint: 'مسافة = تشغيل · ← → = إطار واحد · أفلت فيديو أو صورة في أي مكان لاستخدامها كخلفية',
       dropHere: 'أفلت الملف لاستخدامه كخلفية',
+      offlineReady: '✓ يعمل دون إنترنت',
+      a2hsTitle: 'استخدمه دون إنترنت',
+      a2hsText: 'اضغط زر المشاركة {share} ثم «إضافة إلى الشاشة الرئيسية». افتحه مرة واحدة من الأيقونة الجديدة وأنت متصل، وبعدها يعمل دون إنترنت.',
+      a2hsTextOther: 'ثبّته من قائمة المتصفح («تثبيت التطبيق» / «إضافة إلى الشاشة الرئيسية»). بعد هذه الزيارة الأولى يعمل أيضاً دون إنترنت.',
       groups: { 'Quick switches': 'مفاتيح سريعة', Content: 'المحتوى', Colors: 'الألوان', Font: 'الخط', 'Title box': 'صندوق العنوان', Logo: 'الشعار', Source: 'المصدر', Glow: 'التوهج', Timing: 'التوقيت', Background: 'الخلفية' },
       labels: {
         title: 'العنوان', source: 'المصدر',
@@ -1110,7 +1130,7 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
       tLoaded: 'حُمّلت الإعدادات', tBadJson: 'هذا الملف ليس ملف إعدادات صالحاً',
       tFont: n => `حُمّل الخط «${n}» — سيُحفظ مع إعداداتك`, tBadFont: 'تعذّرت قراءة ملف الخط',
       tNoMp4: 'لا يستطيع هذا المتصفح إنشاء MP4 — استخدم Chrome أو Edge، أو صدّر تسلسل PNG',
-      tReadSound: 'جارٍ قراءة صوت الفيديو…', tEncoding: (a, b) => `جارٍ ترميز MP4 — الإطار ${a} / ${b}`,
+      tReadSound: 'جارٍ قراءة صوت الفيديو…', tEncoding: (a, b) => `جارٍ ترميز MP4 — الإطار ${a} / ${b}`, tLeft: s => ` · متبقٍ حوالي ${s} ث`,
       tMp4Done: (d, s, snd) => `حُفظ MP4 — ${d} إطاراً في ${s} ث${snd ? ' · مع الصوت' : ''}`,
       tMp4Fail: m => 'فشل تصدير MP4: ' + m,
       noteOpus: 'الصوت بصيغة Opus (لا يوجد ترميز AAC في هذا المتصفح). يعمل في VLC وChrome، وقد يحتاج للتحويل في Premiere.',
@@ -1190,6 +1210,46 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
     f = Math.max(0, Math.min(tpl.params.duration - 1, Math.round(f)));
     tpl.seek(f);
     seekVideo(f).then(() => { if (!tpl.playing) tpl.seek(f); });
+  }
+  // Export driver for video backgrounds: play the footage through once (no per-frame seeking,
+  // which is very slow on phones) and hand each frame to the encoder as it is shown.
+  function playbackDriver(D){
+    return async encodeFrame => {
+      const F = fps();
+      const wasMuted = video.muted, wasLoop = video.loop;
+      if (audio) audio.speakers.gain.value = 0;
+      video.muted = !audio; video.loop = false; video.playbackRate = 1;
+      await seekVideo(0);
+      let next = 0;
+      const end = video.duration;
+      try {
+        await new Promise((resolve, reject) => {
+          const rvfc = typeof video.requestVideoFrameCallback === 'function';
+          const schedule = () => rvfc ? video.requestVideoFrameCallback(step) : setTimeout(() => step(0, null), 1000 / F / 2);
+          let busyStep = false;
+          async function step(now, meta){
+            if (busyStep) return; busyStep = true;
+            try {
+              const tt = meta && meta.mediaTime != null ? meta.mediaTime : video.currentTime;
+              const target = Math.min(D - 1, Math.floor(tt * F + 0.25));
+              if (target >= next) {
+                video.pause();                                   // hold the picture while these frames are encoded
+                if (target > next && next > 0) video.playbackRate = Math.max(0.25, video.playbackRate * 0.8);   // fell behind → slow the footage down
+                while (next <= target) await encodeFrame(next++);
+              }
+              const finished = next >= D || video.ended || tt >= end - 0.6 / F;
+              if (finished) { while (next < D) await encodeFrame(next++); resolve(); return; }
+              await video.play();
+              busyStep = false; schedule();
+            } catch (e) { reject(e); }
+          }
+          video.play().then(schedule, reject);
+        });
+      } finally {
+        video.pause(); video.muted = wasMuted; video.loop = wasLoop; video.playbackRate = 1;
+        if (audio) audio.speakers.gain.value = $('#soundChk').checked ? 1 : 0;
+      }
+    };
   }
 
   // ---- footage audio (Web Audio so it can be recorded into WebM)
@@ -1462,6 +1522,7 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
     playBtn.title = t('playTitle');
     buildPanel();
     fit();
+    if (typeof showOfflineUi === 'function') try { showOfflineUi(); } catch (e) {}
   }
   $('#langBtn').onclick = () => {
     lang = lang === 'ar' ? 'en' : 'ar';
@@ -1590,10 +1651,12 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
       if (busy) return; busy = true; pause();
       try {
         const files = [], d = tpl.params.duration, keep = tpl.frame, useBg = withBg();
-        await tpl.renderAll(async f => {
+        const grab = async f => {
           files.push({ name: `${baseName()}_${String(f).padStart(4, '0')}.png`, data: new Uint8Array(await (await canvasBlob()).arrayBuffer()) });
           if (f % 5 === 0) { toast(t('tRendering', f + 1, d), 0, (f + 1) / d); await new Promise(r => setTimeout(r)); }
-        }, { background: useBg, before: useBg && bg.kind === 'video' ? f => seekVideo(f) : null });
+        };
+        if (useBg && bg.kind === 'video') await playbackDriver(d)(async f => { tpl.render(f, { background: true }); await grab(f); });
+        else await tpl.renderAll(grab, { background: useBg });
         files.push({ name: 'settings.json', data: new TextEncoder().encode(JSON.stringify(tpl.toJSON(), null, 2)) });
         toast(t('tZipping'), 0, 1);
         download(makeZip(files), `${baseName()}-png-sequence-${tpl.params.fps}fps.zip`);
@@ -1629,9 +1692,12 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
       const res = await KathabMP4.exportMp4({
         canvas, fps: F, frames: D,
         render: f => tpl.render(f, { background: paint }),
-        before: useBg && bg.kind === 'video' ? f => seekVideo(f) : null,
+        driver: useBg && bg.kind === 'video' ? playbackDriver(D) : null,
         audio: audioBuf,
-        onProgress: p => toast(t('tEncoding', Math.round(p * D), D), 0, p)
+        onProgress: (p, n) => {
+          const el = (performance.now() - t0) / 1000, left = n > 5 ? Math.max(0, Math.round(el / n * (D - n))) : null;
+          toast(t('tEncoding', n, D) + (left != null ? t('tLeft', left) : ''), 0, p);
+        }
       });
       download(res.blob, `${baseName()}${useBg ? '-with-background' : ''}.mp4`);
       const secs = ((performance.now() - t0) / 1000).toFixed(1);
@@ -1717,10 +1783,37 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
     setTimeout(() => { if (!tpl.playing && !busy) { seekTo(0); play(); } }, 500);
   });
   if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => tpl.relayout());
-  // Offline app support when served from a website (Add to Home Screen on iPhone)
-  if ('serviceWorker' in navigator && location.protocol === 'https:' && document.querySelector('link[rel=manifest]')) {
-    addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  // ============================================================ offline app (when served from the website)
+  const isSite = !!document.querySelector('link[rel=manifest]') && (location.protocol === 'https:' || location.hostname === 'localhost');
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let offlineOk = false;
+  async function checkOffline(){
+    try {
+      const keys = await caches.keys();
+      for (const k of keys) if (k.startsWith('kathab-title-') && await (await caches.open(k)).match('./index.html')) { offlineOk = true; break; }
+    } catch (e) {}
+    showOfflineUi();
   }
+  function showOfflineUi(){
+    const b = $('#offlineBadge');
+    b.hidden = !offlineOk; b.textContent = t('offlineReady');
+    const ban = $('#a2hs');
+    let dismissed = false; try { dismissed = localStorage.getItem('kathab-a2hs') === '1'; } catch (e) {}
+    ban.hidden = !isSite || standalone || dismissed || !(isIOS || innerWidth <= 900);
+    if (!ban.hidden) {
+      $('#a2hsTitle').textContent = t('a2hsTitle');
+      const share = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11v9h12v-9"/></svg>';
+      const txt = isIOS ? t('a2hsText') : t('a2hsTextOther');
+      $('#a2hsText').innerHTML = esc(txt).replace('{share}', share);
+    }
+  }
+  $('#a2hsX').onclick = () => { try { localStorage.setItem('kathab-a2hs', '1'); } catch (e) {} $('#a2hs').hidden = true; };
+  if (isSite && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => setTimeout(checkOffline, 300)).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', checkOffline);
+  }
+  checkOffline();
   window.kathab = tpl;
   window.kathabEditor = { loadBgFile, seekTo, play, pause, actions, setLang: l => { lang = l; applyLang(); }, get bg(){ return bg; } };
 }
