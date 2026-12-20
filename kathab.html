@@ -370,7 +370,8 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
     { group: 'Tag', key: 'tagScale', label: 'Tag size', type: 'range', min: 0.5, max: 2, step: 0.01 },
     { group: 'Tag', key: 'tagPulse', label: 'Blinking live dot', type: 'checkbox' },
 
-    { group: 'Social', key: 'showSocial', label: 'Show social media bar', type: 'checkbox' },
+    { group: 'Social', key: 'showSocial', label: 'Show platform icons with the source text', type: 'checkbox' },
+    { group: 'Social', key: 'socialScale', label: 'Icon size (× source text)', type: 'range', min: 0.6, max: 2.2, step: 0.01 },
     { group: 'Social', key: 'socialIcons', label: 'Icons', type: 'icons' },
     { group: 'Social', key: 'socialHandle', label: 'Account name / handle', type: 'text' },
     { group: 'Social', key: 'socialColor', label: 'Icon & text color', type: 'color' },
@@ -437,7 +438,7 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
     look: 'classic',
     title: 'عنوان ريلز تجريبي لإختبار قالب العناوين من عدة كلمات رئيسية كلمات رئيسية كلمات رئيسية',
     source: 'هذا نص تجريبي لاختبار شكل و حجم النصوص',
-    titleColor: BRAND, boxColor: '#FFFFFF', logoColor: BRAND, glowColor: BRAND, sourceColor: '#FFFFFF',
+    titleColor: '#FFFFFF', boxColor: BRAND, logoColor: BRAND, glowColor: BRAND, sourceColor: '#FFFFFF',
     sourceOpacity: 0.3, glowOpacity: 1,
     fontFamily: "'Ablaj', 'Ablaj-Bold', 'Cairo', 'Segoe UI', Tahoma, sans-serif",
     fontWeight: '700',
@@ -449,7 +450,7 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
     logoShadow: true, logoShadowColor: '#FFFFFF', logoShadowX: 3, logoShadowY: 5, logoShadowBlur: 0,
     showTag: false, tagText: 'عاجل', tagColor: '#E11D2E', tagTextColor: '#FFFFFF', tagScale: 1, tagPulse: true,
     showSocial: false, socialIcons: 'x,facebook,instagram', socialHandle: '', socialColor: '#FFFFFF', socialBg: '#000000',
-    socialBgOpacity: 0.35, socialSize: 44, socialAnim: 'slide',
+    socialBgOpacity: 0.35, socialSize: 44, socialAnim: 'slide', socialScale: 1.15,
     endCard: true, endDur: 3, endText: 'تابعونا على منصاتنا', endBg: '',
     showProgress: false, progressColor: BRAND, progressWidth: 14, progressStart: 'top', progressDir: 'cw', progressTrack: 0.18,
     speed: 1, sourceRotation: '-90', outro: true, matchFootage: true, logoFade: 10,
@@ -727,6 +728,20 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
       ctx.rotate((parseFloat(p.sourceRotation) || 0) * Math.PI / 180);
       const dir = rtl ? -1 : 1;
       ctx.fillStyle = p.sourceColor;
+      // platform icons travel with the source: on its line, in its colour, right after the text (away from the logo), kept upright
+      const ids = p.showSocial ? String(p.socialIcons || '').split(',').map(x => x.trim()).filter(x => SOCIAL_ICONS[x]) : [];
+      if (ids.length) {
+        const S = p.sourceSize * (p.socialScale || 1.15), gap = S * 0.4, lead = S * 0.7, total = ctx.measureText(text).width;
+        const rot = (parseFloat(p.sourceRotation) || 0) * Math.PI / 180;
+        ids.forEach((id, i) => {
+          const t = easeOutCubic(prog(f, 8 + i * 1.5, 9));
+          if (t <= 0) return;
+          const c = dir * (total + lead + i * (S + gap) + S / 2);
+          const path = iconPaths[id] || (iconPaths[id] = new Path2D(SOCIAL_ICONS[id]));
+          const k = 0.6 + 0.4 * easeOutBack(t);
+          ctx.save(); ctx.globalAlpha = p.sourceOpacity * t; ctx.translate(c, 0); ctx.rotate(-rot); ctx.scale(k * S / 24, k * S / 24); ctx.translate(-12, -12); ctx.fill(path); ctx.restore();
+        });
+      }
       const anim = p.sourceAnim;
       if (anim === 'words') {
         const space = ctx.measureText(' ').width;
@@ -1127,7 +1142,6 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
       if (p.showLogo) drawLogo(tf);
       if (p.showSource) drawSource(tf);
       if (p.showTitle) drawTitle(tf);
-      if (p.showSocial) drawSocial(tf);
       drawEndCard(f);
       if (p.showProgress) drawProgress(f);
       ctx.restore();
@@ -1197,6 +1211,7 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
       load(json, keepFrame) {
         const o = Object.assign({}, typeof json === 'string' ? JSON.parse(json) : json);
         const pre = PRESETS[o.preset] || PRESETS.vertical;
+        if ((o.look || 'classic') === 'classic' && String(o.boxColor).toUpperCase() === '#FFFFFF' && String(o.titleColor).toUpperCase() === BRAND) { o.boxColor = BRAND; o.titleColor = '#FFFFFF'; }   // classic is now a blue box
         if ('logoRight' in o && !('logoX' in o)) { o.logoX = pre.logoX; delete o.logoRight; }   // old settings: logo moves to the new default (left)
         params = Object.assign({}, BASE, pre, o);
         delete params.label; delete params.width; delete params.height;
@@ -1709,7 +1724,7 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
       secs: { looks: 'Looks', content: 'Content', font: 'Font', size: 'Size', show: 'Show / hide', brand: 'Brand', colors: 'Colors',
         box: 'Title box', progress: 'Progress border', logo: 'Logo', reveal: 'Reveal animations', timing: 'Timing',
         background: 'Background', audio: 'Sound & music', titlePos: 'Title', logoPos: 'Logo', sourcePos: 'Source', glow: 'Bottom glow',
-        tag: 'Tag («عاجل»)', social: 'Social media', socialPos: 'Social media bar', endCard: 'End card' },
+        tag: 'Tag («عاجل»)', social: 'Platform icons (with the source)', socialPos: 'Social media bar', endCard: 'End card' },
       labels: { titleScale: 'Title scale (text + boxes)', footageVolume: 'Footage sound', showProgress: 'Show progress border (follows the video time)', socialHandle: 'Account name / handle (optional)' },
       chips: {
         boxStyle: { solid: 'Solid', outline: 'Outline', underline: 'Underline', none: 'Text only' },
@@ -1793,7 +1808,7 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
       secs: { looks: 'الأشكال الجاهزة', content: 'المحتوى', font: 'الخط', size: 'الحجم', show: 'إظهار / إخفاء', brand: 'الهوية', colors: 'الألوان',
         box: 'صندوق العنوان', progress: 'إطار التقدم', logo: 'الشعار', reveal: 'حركات الظهور', timing: 'التوقيت',
         background: 'الخلفية', audio: 'الصوت والموسيقى', titlePos: 'العنوان', logoPos: 'الشعار', sourcePos: 'المصدر', glow: 'التوهج السفلي',
-        tag: 'الوسم («عاجل»)', social: 'منصات التواصل', socialPos: 'شريط الحسابات', endCard: 'البطاقة الختامية' },
+        tag: 'الوسم («عاجل»)', social: 'أيقونات المنصات (مع نص المصدر)', socialPos: 'شريط الحسابات', endCard: 'البطاقة الختامية' },
       labels: {
         title: 'العنوان', source: 'المصدر',
         titleColor: 'لون نص العنوان', boxColor: 'لون خلفية العنوان', logoColor: 'لون الشعار', glowColor: 'لون التوهج السفلي',
@@ -1806,7 +1821,7 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
         showLogo: 'إظهار الشعار', logoTint: 'تلوين الشعار باللون المختار', logoWidth: 'العرض', logoX: 'موضع الحافة اليسرى', logoY: 'موضع الحافة العليا',
         logoShadow: 'ظل حاد أسفل الشعار', logoShadowColor: 'لون الظل', logoShadowX: 'إزاحة الظل أفقياً', logoShadowY: 'إزاحة الظل عمودياً', logoShadowBlur: 'نعومة الظل',
         showTag: 'إظهار الوسم (مثل «عاجل»)', tagText: 'نص الوسم', tagColor: 'لون الوسم', tagTextColor: 'لون نص الوسم', tagScale: 'حجم الوسم', tagPulse: 'نقطة بث وامضة',
-        showSocial: 'إظهار شريط الحسابات', socialIcons: 'الأيقونات', socialHandle: 'اسم الحساب', socialColor: 'لون الأيقونات والنص', socialBg: 'الخلفية',
+        showSocial: 'إظهار أيقونات المنصات مع نص المصدر', socialScale: 'حجم الأيقونات (نسبة إلى نص المصدر)', socialIcons: 'الأيقونات', socialHandle: 'اسم الحساب', socialColor: 'لون الأيقونات والنص', socialBg: 'الخلفية',
         socialBgOpacity: 'شفافية الخلفية', socialSize: 'الحجم', socialX: 'المركز الأفقي', socialY: 'المركز العمودي',
         endCard: 'بطاقة ختامية (الشعار + الحسابات) في النهاية', endDur: 'مدة البطاقة الختامية (ث)', endText: 'سطر البطاقة الختامية', endBg: 'لون البطاقة (فارغ = لون الهوية)',
         showSource: 'إظهار المصدر', sourceSize: 'حجم خط المصدر', sourceRotation: 'الاتجاه', sourceX: 'نقطة البداية أفقياً', sourceY: 'نقطة البداية عمودياً',
@@ -2258,12 +2273,12 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
       { s: 'box', keys: ['boxStyle', 'boxOpacity', 'boxStroke', 'boxRadius', 'boxHeight', 'lineGap', 'boxPadX', 'titleShadow', 'textOffsetY'] },
       { s: 'tag', keys: ['showTag', 'tagText', 'tagColor', 'tagTextColor', 'tagScale', 'tagPulse'] },
       { s: 'logo', custom: logoSection, keys: ['logoTint', 'logoShadow', 'logoShadowColor', 'logoShadowX', 'logoShadowY', 'logoShadowBlur'] },
-      { s: 'social', keys: ['showSocial', 'socialIcons', 'socialHandle', 'socialColor', 'socialBg', 'socialBgOpacity', 'socialSize'] },
+      { s: 'social', keys: ['showSocial', 'socialIcons', 'socialScale'] },
       { s: 'progress', keys: ['showProgress', 'progressColor', 'progressWidth', 'progressStart', 'progressDir', 'progressTrack'] }
     ],
     motion: [
       { s: 'reveal', custom: animSection },
-      { s: 'endCard', keys: ['endCard', 'endDur', 'endText', 'endBg'] },
+      { s: 'endCard', keys: ['endCard', 'endDur', 'endText', 'socialHandle', 'endBg'] },
       { s: 'timing', keys: ['outro', 'matchFootage', 'duration', 'fps', 'speed', 'logoFade'] }
     ],
     media: [
@@ -2273,7 +2288,6 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
     layout: [
       { s: 'titlePos', keys: ['titleX', 'titleY', 'titleAnchor'] },
       { s: 'logoPos', keys: ['logoWidth', 'logoX', 'logoY'] },
-      { s: 'socialPos', keys: ['socialX', 'socialY'] },
       { s: 'sourcePos', keys: ['sourceRotation', 'sourceX', 'sourceY'] },
       { s: 'glow', keys: ['glowRest', 'glowPeak', 'glowRamp'] }
     ]
@@ -2466,7 +2480,7 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
 
   // ---- Reveal animation pickers
   function animSection(box){
-    ['titleAnim', 'logoAnim', 'sourceAnim', 'glowAnim', 'socialAnim'].forEach(key => {
+    ['titleAnim', 'logoAnim', 'sourceAnim', 'glowAnim'].forEach(key => {
       const fd = SCHEMA_BY[key];
       const w = document.createElement('div'); w.className = 'anim';
       w.innerHTML = `<div><b>${esc(L().animNames[key])}</b></div><div class="chips">${fd.options.map(o => `<button data-v="${o}">${esc(chipLabel(key, o))}</button>`).join('')}</div>`;
