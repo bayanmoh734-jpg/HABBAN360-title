@@ -45,7 +45,8 @@
   .dahd .corner{position:absolute;width:44px;height:44px;border:4px solid #F0353F;opacity:.7}
   .dahd .c1{top:18px;right:18px;border-left:0;border-bottom:0}
   .dahd .c2{bottom:18px;left:18px;border-right:0;border-top:0}
-  .tools{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .tools{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  .tool.design .ic{background:rgba(240,53,63,.9);color:#fff}
   .tool{display:flex;align-items:center;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;transition:border-color .2s}
   .tool:hover{border-color:#3a4760}
   .tool .ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:rgba(240,53,63,.14);color:#FF5A64;flex:none}
@@ -84,10 +85,14 @@
       <span class="go" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></span>
       <h2 data-ar="استوديو دحض" data-en="Dahd Studio"></h2>
       <span class="en">Dahd Fact-Check Studio</span>
-      <p class="desc" data-ar="فيديوهات وتصاميم تفنيد الشائعات: الادعاء، ثم الحقيقة، ثم التضليل وختم الحكم." data-en="Fact-check videos and posts: the claim, then the truth, then the misleading post and the verdict."></p>
+      <p class="desc" data-ar="فيديوهات تفنيد الشائعات (الادعاء، ثم الحقيقة، ثم التضليل وختم الحكم) وفيديوهات الأخبار للنشر." data-en="Fact-check videos (the claim, the truth, then the misleading post and the verdict) and news videos for publishing."></p>
     </a>
   </div>
   <div class="tools">
+    <a class="tool design" href="design.html">
+      <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="13" height="13" rx="2"/><path d="M8 21h11a2 2 0 0 0 2-2V8"/><path d="m7 12 3-3 3 3"/></svg></span>
+      <span><b data-ar="استوديو تصاميم دحض" data-en="Dahd design studio"></b><small data-ar="منشورات وكاروسيل بطبقات: صور مفرّغة، سحب وتحريك باللمس، قوالب، وخامات وجلتش وASCII." data-en="Layered posts and carousels: cut-out images, drag and touch editing, templates, textures, glitch and ASCII."></small></span>
+    </a>
     <a class="tool" href="form.html">
       <span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1Z"/><path d="M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2"/><path d="M9 12h6M9 16h4"/></svg></span>
       <span><b data-ar="نموذج مهمة دحض" data-en="Dahd task form"></b><small data-ar="لضابط العمليات: يكتب السؤال والحقيقة والتضليل مع الروابط، ثم ينسخها للموظف أو يرسل له رابطاً جاهزاً." data-en="For the operations officer: write the question, the truth and the misleading claim with their links, then copy it for the employee or send a ready link."></small></span>

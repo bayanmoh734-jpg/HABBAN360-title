@@ -153,12 +153,13 @@
 <div class="app">
   <header>
     <a href="./" class="studios-home" title="الاستوديوهات" aria-label="الاستوديوهات" style="display:grid;place-items:center;width:36px;height:36px;border-radius:9px;border:1px solid rgba(255,255,255,.14);color:inherit;flex:none;text-decoration:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></a><div class="brand"><canvas id="brandMark" width="128" height="80"></canvas><div><b data-i18n="appName"></b><small data-i18n="tagline"></small></div></div>
+    <div class="seg" id="kindSeg">
+      <button data-k="factcheck" data-i18n="kFact"></button>
+      <button data-k="news" data-i18n="kNews"></button>
+    </div>
     <div class="seg" id="fmtSeg">
       <button data-f="vertical" data-i18n="fVertical"></button>
       <button data-f="horizontal" data-i18n="fHorizontal"></button>
-      <button data-f="post45" data-i18n="fPost45"></button>
-      <button data-f="post34" data-i18n="fPost34"></button>
-      <button data-f="post11" data-i18n="fPost11"></button>
     </div>
     <span class="offline" id="offlineBadge" hidden></span>
     <div class="spacer"></div>
@@ -584,6 +585,9 @@
     postPlatform: 'auto',                  // auto (from the link) | x | facebook | none (plain media card)
     postName: '', postHandle: '', postText: '', postDate: '', postLikes: '', postReposts: '', postReplies: '', postViews: '',
     postVerified: false, postAvatar: '',
+    // news video (videoKind 'news'): footage, a title tag, dated captions, then the outro
+    videoKind: 'factcheck',                // factcheck | news
+    newsTitle: '', newsCaptions: '', newsDate: '', newsSource: '', newsDur: 0, newsUrl: '',
     claimQrTag: 'منشور الإدعاء',          // label of the post link's QR before the stamp; after it: «منشور» + the verdict
     postBoxTag: 'الإدعاء',
     // static designs (post formats)
@@ -747,11 +751,37 @@
       if (kind === 'truth') return clamp(3 + words(p.truthText) * 0.34 + words(p.truthHeadline) * 0.15, 5, 14);
       return 3;
     }
+    // ---------------- news video
+    function newsCaptions() {
+      return String(params.newsCaptions || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+        const m = l.match(/^(.*?)\s*[|｜]\s*(\d+(?:\.\d+)?)\s*$/); return m ? { text: m[1], dur: parseFloat(m[2]) } : { text: l, dur: 0 };
+      });
+    }
+    const NEWS_TITLE = 2.8;
+    function newsDur() {
+      const p = params;
+      if (p.newsDur > 0) return p.newsDur;
+      const caps = newsCaptions(), fixed = caps.reduce((a, c) => a + (c.dur || 0), 0), free = caps.filter(c => !c.dur);
+      const byText = (String(p.newsTitle || '').trim() ? NEWS_TITLE : 0) + fixed + free.reduce((a, c) => a + clamp(1.6 + words(c.text) * 0.34, 2.5, 8), 0);
+      const clip = media.claim && media.claim.kind === 'video' && media.claim.el && isFinite(media.claim.el.duration) ? media.claim.el.duration : 0;
+      return Math.max(4, clip || 0, byText || 6);
+    }
+    function newsSchedule(D) {
+      const caps = newsCaptions(), title = String(params.newsTitle || '').trim() ? NEWS_TITLE : 0;
+      const fixed = caps.reduce((a, c) => a + (c.dur || 0), 0), free = caps.filter(c => !c.dur).length;
+      const each = free ? Math.max(1.2, (D - title - fixed) / free) : 0;
+      let t = title; return caps.map(c => { const d = c.dur || each, w = { text: c.text, start: t, end: t + d }; t += d; return w; });
+    }
     function timeline() {
       const p = params, list = [];
       let t = 0;
       const push = (id, d) => { list.push({ id, start: t, dur: d, end: t + d }); t += d; };
       if (p.showIntro) push('intro', p.introDur);
+      if (p.videoKind === 'news') {
+        push('news', newsDur());
+        if (p.showOutro) push('outro', p.outroDur);
+        return { scenes: list, seconds: t, frames: Math.max(1, Math.round(t * fpsN())) };
+      }
       push('claim', sceneDur('claim'));
       push('truth', sceneDur('truth'));
       if (p.showMislead && (String(p.misleadText || '').trim() || String(p.misleadUrl || '').trim() || postFramed())) push('mislead', sceneDur('mislead'));
@@ -788,7 +818,7 @@
       return truthMediaSlot() ? 'media' : 'none';
     }
     function sceneSlot(id) {
-      if (id === 'claim') return media.claim ? 'claim' : null;
+      if (id === 'claim' || id === 'news') return media.claim ? 'claim' : null;
       if (id === 'mislead') return misleadSlot();
       if (id === 'truth') { const m = truthMode(); return m === 'article' ? (media.truth ? 'truth' : null) : m === 'media' ? truthMediaSlot() : null; }
       return null;
@@ -800,6 +830,10 @@
         const a = sc.start;
         if (i > 0) add(a, 'whoosh');
         if (sc.id === 'intro') add(a + 0.05, 'reveal');
+        else if (sc.id === 'news') {
+          if (String(p.newsTitle || '').trim()) { add(a + 0.15, 'whoosh'); add(a + 0.5, 'blip'); }
+          newsSchedule(sc.dur).forEach(c => add(a + c.start + 0.05, 'tick'));
+        }
         else if (sc.id === 'claim') {
           if (i === 0) add(a + 0.05, 'blip');
           add(a + 0.3, 'blip'); add(a + 0.4, 'scan'); [0, 1, 2].forEach(k => add(a + 0.55 + k * 0.12, 'tick'));
@@ -1206,6 +1240,79 @@
       return wide ? { x: pad, y: H * 0.13, w: W * 0.44, h: H * 0.76 } : { x: pad, y: 200 * u, w: W - pad * 2, h: H * 0.43 };
     }
     // claim slide: the misleading post (or the clip), the question, the misleading claim and its link, then the verdict stamp
+    function calendar(x, y, s, color) {
+      ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = s * 0.12;
+      roundRect(ctx, x - s / 2, y - s * 0.42, s, s * 0.86, s * 0.14); ctx.stroke(); ctx.fillRect(x - s / 2, y - s * 0.42, s, s * 0.24);
+      ctx.fillRect(x - s * 0.26, y - s * 0.56, s * 0.1, s * 0.22); ctx.fillRect(x + s * 0.16, y - s * 0.56, s * 0.1, s * 0.22); ctx.restore();
+    }
+    // news video: the footage full screen, a red title tag, then dated captions
+    function chamfer(c, x, y, w, h, k) { c.beginPath(); c.moveTo(x, y); c.lineTo(x + w - k, y); c.lineTo(x + w, y + k); c.lineTo(x + w, y + h); c.lineTo(x + k, y + h); c.lineTo(x, y + h - k); c.closePath(); }
+    function markShape(c, x, y, w, h, col) { const P = [[691.256, 719.925], [915.935, 617.106], [904.957, 762.823], [683.791, 859.863]]; c.beginPath(); P.forEach(([px, py], i) => { const X = x + (px - 683.791) / 232.144 * w, Y = y + (py - 617.106) / 242.757 * h; i ? c.lineTo(X, Y) : c.moveTo(X, Y); }); c.closePath(); c.fillStyle = col; c.fill(); }
+    function drawNews(s, t) {
+      const { W, H, u, pad, wide } = L(), p = params;
+      const lt = t - s.start, m = media.claim ? mediaFor('claim') : null;
+      ctx.save(); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+      if (m && m.el) {
+        const still = m.kind === 'image', k = still ? 1 + 0.06 * prog(lt, 0, s.dur) : 1;
+        ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.translate(-W / 2, -H / 2);
+        drawCover(ctx, m.el, 0, 0, W, H, 'cover');
+      } else { ctx.fillStyle = BRAND.surface; ctx.fillRect(0, 0, W, H); icon(ctx, 'scan', W / 2, H / 2, 120 * u, rgba(BRAND.muted, 0.5), 8 * u); }
+      ctx.restore();
+      const g = ctx.createLinearGradient(0, H * 0.5, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.72)'); ctx.fillStyle = g; ctx.fillRect(0, H * 0.5, W, H * 0.5);
+      const g2 = ctx.createLinearGradient(0, 0, 0, H * 0.16); g2.addColorStop(0, 'rgba(0,0,0,0.45)'); g2.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g2; ctx.fillRect(0, 0, W, H * 0.16);
+      const date = p.newsDate || p.caseDate || today();
+      ctx.save(); ctx.globalAlpha *= easeOut(prog(lt, 0.2, 0.4));
+      const hy = pad * 0.95 + 24 * u, blink = 0.5 + 0.5 * Math.cos(t * Math.PI * 2 * 0.8);
+      ctx.fillStyle = rgba(p.accent, 0.4 + 0.6 * blink); ctx.beginPath(); ctx.arc(pad + 6 * u, hy, 5 * u, 0, 7); ctx.fill();
+      ctx.font = `600 ${22 * u}px ${BRAND.mono}`; ctx.direction = 'ltr'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#FFFFFF';
+      ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 8 * u; ctx.fillText(`${caseCode()}  ·  ${date}`, pad + 20 * u, hy + u); ctx.shadowColor = 'transparent';
+      drawLogo(ctx, W - pad - 80 * u, hy, 160 * u, { color: '#FFFFFF' });
+      ctx.restore();
+      const xr = W - pad, maxW = wide ? W * 0.5 : W - pad * 2;
+      const title = String(p.newsTitle || '').trim();
+      if (title && lt < NEWS_TITLE + 0.4) {
+        const a = Math.min(easeOut(prog(lt, 0.15, 0.4)), 1 - easeInOut(prog(lt, NEWS_TITLE - 0.1, 0.4)));
+        const wp = easeInOut(prog(lt, 0.15, 0.5));
+        ctx.save(); ctx.globalAlpha *= a;
+        const fr = fit(ctx, title, BRAND.head, (wide ? 52 : 58) * u, 32 * u, maxW - 60 * u, H * 0.2, 1.35);
+        ctx.font = `700 ${fr.size}px ${BRAND.head}`;
+        const tw = Math.max(...fr.lines.map(l => ctx.measureText(l).width)), bh = fr.lines.length * fr.size * 1.35 + 34 * u, bw = tw + 60 * u;
+        const by = wide ? H * 0.62 : H * 0.6, bx = xr - bw;
+        ctx.save(); ctx.beginPath(); ctx.rect(xr - bw * wp - 4 * u, by - 4 * u, bw * wp + 8 * u, bh + 8 * u); ctx.clip();
+        ctx.fillStyle = p.accent; chamfer(ctx, bx, by, bw, bh, Math.min(bh * 0.3, 26 * u)); ctx.fill();
+        ctx.fillStyle = '#FFFFFF'; ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+        fr.lines.forEach((ln, i) => ctx.fillText(ln, xr - 30 * u, by + 17 * u + i * fr.size * 1.35));
+        ctx.restore();
+        const mp = easeBack(prog(lt, 0.5, 0.4)), ms = 46 * u;
+        if (mp > 0) { ctx.save(); ctx.globalAlpha *= Math.min(1, mp * 2); ctx.translate(bx - ms * 0.75, by + bh / 2 - (1 - mp) * 30 * u); ctx.scale(mp, mp); markShape(ctx, -ms / 2, -ms / 2, ms, ms * 1.045, LOGO_RED); ctx.restore(); }
+        const sp = prog(lt, 0.15, 0.7);
+        if (sp > 0 && sp < 1) { const sy = by + bh + 14 * u, sw = W * easeInOut(sp); const sg = ctx.createLinearGradient(0, sy, 0, sy - 60 * u); sg.addColorStop(0, rgba(p.accent, 0.3 * (1 - sp))); sg.addColorStop(1, rgba(p.accent, 0));
+          ctx.fillStyle = sg; ctx.fillRect(W - sw, sy - 60 * u, sw, 60 * u); ctx.fillStyle = rgba(p.accent, 1 - sp); ctx.fillRect(W - sw, sy, sw, 3 * u); }
+        ctx.restore();
+      }
+      const sched = newsSchedule(s.dur), cur = sched.find(c => lt >= c.start && lt < c.end + 0.01);
+      if (cur) {
+        const ca = Math.min(easeOut(prog(lt, cur.start, 0.35)), 1 - easeInOut(prog(lt, cur.end - 0.25, 0.25)));
+        ctx.save(); ctx.globalAlpha *= ca;
+        const fr = fit(ctx, cur.text, BRAND.body, (wide ? 44 : 48) * u * p.textScale, 28 * u, maxW, H * 0.22, 1.42);
+        const th = fr.lines.length * fr.size * 1.42, srcH = p.newsSource ? 44 * u : 0;
+        const bottom = H - (wide ? pad * 1.2 : pad * 2.1) - srcH, top = bottom - th;
+        ctx.font = `700 ${24 * u}px ${BRAND.mono}`; ctx.direction = 'ltr';
+        const dw = ctx.measureText(date).width + 64 * u, dh = 42 * u, dy = top - dh - 16 * u;
+        ctx.fillStyle = 'rgba(6,16,29,0.85)'; chamfer(ctx, xr - dw, dy, dw, dh, 12 * u); ctx.fill();
+        ctx.fillStyle = p.accent; ctx.fillRect(xr - 4 * u, dy, 4 * u, dh);
+        ctx.beginPath(); ctx.arc(xr - dw + 24 * u, dy + dh / 2, 6 * u, 0, 7); ctx.fill();
+        ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(date, xr - dw + 44 * u, dy + dh / 2 + u);
+        ctx.font = `700 ${fr.size}px ${BRAND.body}`; ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+        ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 12 * u; ctx.shadowOffsetY = 2 * u; ctx.fillStyle = '#FFFFFF';
+        fr.lines.forEach((ln, i) => { const q = easeOut(prog(lt, cur.start + i * 0.1, 0.35)); ctx.globalAlpha = ca * q; ctx.fillText(ln, xr, top + i * fr.size * 1.42 + (1 - q) * 14 * u); });
+        ctx.restore();
+      }
+      if (p.newsSource) {
+        ctx.save(); ctx.globalAlpha *= easeOut(prog(lt, 0.6, 0.4)); ctx.font = `700 ${24 * u}px ${BRAND.body}`; ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillText(p.newsSource, xr, H - (wide ? pad * 1.2 : pad * 2.1) + 6 * u); ctx.restore();
+      }
+    }
     // 1 · the circulating clip and the question — nothing else
     function drawClaim(s, t) {
       const { W, H, u, pad, wide } = L(), p = params;
@@ -1817,12 +1924,13 @@
       const t = f / fpsN(), tl = timeline();
       drawBg(t);
       const intro = tl.scenes.find(s => s.id === 'intro'), outro = tl.scenes.find(s => s.id === 'outro');
-      const claim = tl.scenes.find(s => s.id === 'claim');
+      const claim = tl.scenes.find(s => s.id !== 'intro') || tl.scenes[0];
       tl.scenes.forEach(s => {
         if (t < s.start - 0.01 || t > s.end + 0.01) return;
         ctx.save(); ctx.globalAlpha = sceneAlpha(s, t);
         if (s.id === 'intro') drawIntro(s, t);
         else if (s.id === 'claim') drawClaim(s, t);
+        else if (s.id === 'news') drawNews(s, t);
         else if (s.id === 'truth') drawTruth(s, t);
         else if (s.id === 'mislead') drawMislead(s, t);
         else if (s.id === 'question') drawQuestion(s, t);
@@ -1833,9 +1941,9 @@
       const contentStart = claim.start, contentEnd = outro ? outro.start : tl.seconds;
       if (t >= contentStart && t < contentEnd) {
         const a = Math.min(easeOut(prog(t, contentStart, 0.6)), 1 - easeInOut(prog(t, contentEnd - 0.3, 0.3)));
-        drawHud(a, t);
+        if (params.videoKind !== 'news') drawHud(a, t);
         drawHudLogo(t, intro ? 1 : a, intro ? 1 - prog(t, contentStart, 0.45) : 0);
-        ctx.save(); ctx.globalAlpha = a; drawProgressBar(t, tl); ctx.restore();
+        if (params.videoKind !== 'news') { ctx.save(); ctx.globalAlpha = a; drawProgressBar(t, tl); ctx.restore(); }
       }
       drawTransitions(t, tl);
       ctx.restore();
@@ -1855,7 +1963,7 @@
     const api = {
       canvas, BRAND, VERDICTS, FORMATS, COLORS,
       get params() { return params; }, get frame() { return frame; }, get playing() { return playing; },
-      timeline, mediaNeeds, sceneSlot, cues, truthMode: () => truthMode(), platform: () => platformOf(params), postFramed: () => postFramed(), drawLogo: (c, x, y, s, o) => drawLogo(c, x, y, s, o),
+      timeline, mediaNeeds, sceneSlot, cues, newsSchedule: () => { const s = timeline().scenes.find(x => x.id === 'news'); return s ? newsSchedule(s.dur) : []; }, truthMode: () => truthMode(), platform: () => platformOf(params), postFramed: () => postFramed(), drawLogo: (c, x, y, s, o) => drawLogo(c, x, y, s, o),
       isVideo: () => (FORMATS[params.format] || FORMATS.vertical).video,
       frames: () => (FORMATS[params.format] || FORMATS.vertical).video ? timeline().frames : slideCount(),
       slides: () => params.design === 'carousel' ? carouselSlides() : [params.design],
@@ -2376,7 +2484,7 @@
   const I18N = {
     ar: {
       appName: 'استوديو دحض', tagline: 'بيان الحقيقة وكشف الشائعة', langBtn: 'English',
-      fVertical: 'فيديو عمودي', fHorizontal: 'فيديو أفقي', fPost45: 'منشور 4:5', fPost34: 'منشور 3:4', fPost11: 'منشور 1:1', expSlides: 'كل شرائح الكاروسيل (‎.zip)', expSlidesHint: 'صورة PNG لكل شريحة بالترتيب', tSlides: (a, b) => `جارٍ تصدير الشريحة ${a} / ${b}`,
+      kFact: 'تفنيد', kNews: 'خبر', fVertical: 'عمودي', fHorizontal: 'أفقي', fPost45: 'منشور 4:5', fPost34: 'منشور 3:4', fPost11: 'منشور 1:1', expSlides: 'كل شرائح الكاروسيل (‎.zip)', expSlidesHint: 'صورة PNG لكل شريحة بالترتيب', tSlides: (a, b) => `جارٍ تصدير الشريحة ${a} / ${b}`,
       undo: 'تراجع', redo: 'إعادة', settingsMenu: 'الإعدادات ▾', saveJson: 'حفظ الحالة (‎.json)', saveJsonHint: 'النصوص والإعدادات (بدون ملفات الوسائط)',
       loadJson: 'فتح حالة محفوظة…', newCase: 'حالة جديدة', newCaseHint: 'يفرغ النصوص والوسائط ويبقي الهوية والإعدادات',
       exportMenu: 'تصدير ▾', expMp4: 'فيديو MP4', expMp4Hint: 'بدقة إطار تامة، مع صوت المقاطع والموسيقى', expSeq: 'تسلسل صور PNG (‎.zip)', expSeqHint: 'كل الإطارات + audio.wav',
@@ -2392,8 +2500,9 @@
         audio: ['الصوت', 'الصوت', 'الموسيقى الخلفية، والمؤثرات التقنية، وصوت المقاطع.'],
         style: ['الهوية', 'الهوية', 'الألوان، وحجم النصوص، والعناصر الثابتة.'],
         brand: ['الدليل', 'دليل الهوية', 'الشعار والألوان والخطوط، مع تنزيل الشعار.'],
+        news: ['الخبر', 'فيديو خبر', 'فيديو إخباري للنشر: المقطع كاملاً، وعنوان بشريط أحمر، ثم تعليقات مؤرّخة تظهر بالتتابع، ثم الخاتمة.'],
         design: ['التصاميم', 'قوالب التصاميم', 'تصاميم للمنشورات: ملخص تفنيد، وكاروسيل بغلاف، وتنبيه شائعة، ونصائح تحقق، وحصاد أسبوعي، وتصريح.'] },
-      secs: { claimMain: '١ · السؤال الافتتاحي', misleadMain: '٣ · التضليل والمنشور', truthMain: '٢ · الحقيقة والمصدر', post: 'المنشور المضلل', paste: 'لصق سريع', claim: 'السؤال / الادعاء', verdict: 'الحكم', truth: 'نص الحقيقة', mislead: 'نص التضليل', meta: 'بيانات الحالة',
+      secs: { newsClip: 'مقطع الخبر', newsText: 'العنوان والتعليقات', claimMain: '١ · السؤال الافتتاحي', misleadMain: '٣ · التضليل والمنشور', truthMain: '٢ · الحقيقة والمصدر', post: 'المنشور المضلل', paste: 'لصق سريع', claim: 'السؤال / الادعاء', verdict: 'الحكم', truth: 'نص الحقيقة', mislead: 'نص التضليل', meta: 'بيانات الحالة',
         claimMedia: 'المقطع أو الصورة', truthSource: 'المصدر الأصلي', truthMedia: 'فيديو الخبر ولقطة الصفحة', labels: 'العناوين', timing: 'المدة', ident: 'الهوية', social: 'منصات أخرى (اختياري)', show: 'العناصر',
         intro: 'الافتتاحية', question: 'سؤال للجمهور', outro: 'الخاتمة', link: 'صفحة المنصة', music: 'الموسيقى الخلفية', sfx: 'المؤثرات الصوتية', mix: 'المستويات', logo: 'الشعار', palette: 'الألوان', type: 'الخطوط', video: 'الفيديو' },
       pasteHint: 'الصق النص بنفس صيغة العمل: السؤال، ثم «الحقيقة:» والنص والرابط، ثم «مضلل:» والنص والرابط.',
@@ -2409,7 +2518,7 @@
         showIntro: 'إظهار الافتتاحية', showOutro: 'إظهار الخاتمة', introDur: 'مدة الافتتاحية', claimDur: 'مدة الادعاء (صفر = تلقائي)',
         truthDur: 'مدة الحقيقة (صفر = تلقائي)', outroDur: 'مدة الخاتمة', fps: 'معدل الإطارات', mediaVolume: 'صوت المقاطع', musicVolume: 'مستوى الموسيقى',
         musicFadeIn: 'ظهور الموسيقى (ث)', musicFadeOut: 'اختفاء الموسيقى (ث)', truthMediaMode: 'إن لم تُرفع لقطة', mediaFit: 'عرض الوسائط داخل الإطار',
-        postPlatform: 'إطار المنشور', postName: 'اسم الحساب / الصفحة', postHandle: 'المعرّف (بدون @)', postText: 'نص المنشور', postDate: 'التاريخ والوقت', postLikes: 'الإعجابات', postReposts: 'إعادة النشر / المشاركات', postReplies: 'الردود / التعليقات', postViews: 'المشاهدات', postVerified: 'حساب موثّق', postBoxTag: 'وسم مربع نص المنشور', coverTitle: 'عنوان الغلاف (فارغ = السؤال)', coverSub: 'سطر السحب', showSummary: 'شريحة الخلاصة', conclusion: 'نص الخلاصة (فارغ = نص الحقيقة)', alertTag: 'نص شريط التنبيه', tipsTitle: 'العنوان', tipsText: 'النصائح', roundupTitle: 'العنوان', roundupSub: 'السطر الفرعي (فارغ = التاريخ)', roundupItems: 'الادعاءات', quoteText: 'نص التصريح', quoteName: 'صاحب التصريح', quoteRole: 'صفته', quoteTag: 'وسم التصريح', claimQrTag: 'عنوان رابط المنشور قبل الختم', misleadTag: 'عنوانه بعد الختم (فارغ = «منشور» + الحكم)' },
+        postPlatform: 'إطار المنشور', postName: 'اسم الحساب / الصفحة', postHandle: 'المعرّف (بدون @)', postText: 'نص المنشور', postDate: 'التاريخ والوقت', postLikes: 'الإعجابات', postReposts: 'إعادة النشر / المشاركات', postReplies: 'الردود / التعليقات', postViews: 'المشاهدات', postVerified: 'حساب موثّق', postBoxTag: 'وسم مربع نص المنشور', newsTitle: 'العنوان (شريط أحمر في البداية)', newsCaptions: 'التعليقات — سطر لكل تعليق', newsDate: 'التاريخ (فارغ = اليوم)', newsSource: 'المصدر (اختياري، أسفل الشاشة)', newsDur: 'مدة الخبر (صفر = طول المقطع أو النص)', newsUrl: 'رابط المقطع على إكس (يُجلب تلقائياً)', coverTitle: 'عنوان الغلاف (فارغ = السؤال)', coverSub: 'سطر السحب', showSummary: 'شريحة الخلاصة', conclusion: 'نص الخلاصة (فارغ = نص الحقيقة)', alertTag: 'نص شريط التنبيه', tipsTitle: 'العنوان', tipsText: 'النصائح', roundupTitle: 'العنوان', roundupSub: 'السطر الفرعي (فارغ = التاريخ)', roundupItems: 'الادعاءات', quoteText: 'نص التصريح', quoteName: 'صاحب التصريح', quoteRole: 'صفته', quoteTag: 'وسم التصريح', claimQrTag: 'عنوان رابط المنشور قبل الختم', misleadTag: 'عنوانه بعد الختم (فارغ = «منشور» + الحكم)' },
       verdicts: { misleading: 'مضلل', false: 'زائف', fabricated: 'مفبرك', context: 'خارج السياق', partly: 'غير دقيق', unverified: 'غير مؤكد', true: 'صحيح' },
       chips: { musicTrack: { investigative: 'استقصائية', news: 'إخبارية', custom: 'ملف خاص', none: 'بدون' }, truthView: { auto: 'تلقائي', article: 'بطاقة الخبر', shot: 'لقطة الصفحة', media: 'مقطع / صورة' }, postPlatform: { auto: 'تلقائي من الرابط', x: 'إكس', facebook: 'فيسبوك', none: 'بدون إطار' }, truthMediaMode: { auto: 'تلقائي', own: 'لقطته فقط', claim: 'المقطع المتداول', none: 'بدون' }, mediaFit: { cover: 'ملء الإطار', contain: 'كامل الصورة' }, fps: { '25': '25 إطار/ث', '30': '30 إطار/ث' } },
       slot: { cover: ['الصورة الرئيسية', 'للغلاف أو التنبيه أو صورة صاحب التصريح. إن لم تُرفع تُستخدم صورة المقطع المتداول.'], claim: ['المقطع / الصورة المتداولة', 'يُجلب تلقائياً من رابط إكس، أو ارفعه هنا (فيديو أو لقطة شاشة للمنشور).'], truth: ['فيديو الخبر (أو صورته)', 'اختياري. نزّل فيديو الخبر أو سجّل الشاشة وارفعه هنا، فيعمل داخل بطاقة الخبر مكان الصورة.'], shot: ['لقطة صفحة الخبر', 'تُلتقط تلقائياً عند الجلب، أو ارفع لقطة شاشة. اختر «لقطة الصفحة» لعرضها.'], mislead: ['فيديو أو لقطة المنشور المضلل', 'اختياري. إن تُرك فارغاً يُعرض المقطع المتداول داخل إطار المنشور. ارفع هنا لقطة شاشة (مع «بدون إطار») أو فيديو مختلفاً.'] },
@@ -2426,7 +2535,7 @@
       main: { all: 'جلب المنشور والخبر', none: 'لم يُجلب بعد', clip: s => `فيديو ${s} ث`, shot: 'لقطة الصفحة', pic: 'صورة الخبر', edit: 'تفاصيل أكثر في تبويب الشريحة' },
       upload: 'رفع…', remove: 'إزالة', empty: 'لا يوجد ملف', autoDur: s => `تلقائي: ${s} ث`,
       musicUp: 'اختيار ملف موسيقى…', musicNone: 'لم يُختر ملف.', sfxHint: 'مؤثرات مولّدة مع كل حركة: انتقال، مسح، ظهور النص والرموز، وصوت الختم، وضربة الخاتمة. والموسيقى مولّدة أيضاً، فلا حقوق ولا ملفات، وتعمل دون إنترنت.', mediaHint: 'صوت المقاطع مطفأ افتراضياً. ارفعه لسماع المقطع المتداول.',
-      sceneNames: { intro: 'افتتاحية', claim: 'الادعاء', truth: 'الحقيقة', mislead: 'التضليل', question: 'الجمهور', outro: 'خاتمة' },
+      sceneNames: { news: 'الخبر', intro: 'افتتاحية', claim: 'الادعاء', truth: 'الحقيقة', mislead: 'التضليل', question: 'الجمهور', outro: 'خاتمة' },
       logoDl: ['تنزيل الشعار على الداكن', 'تنزيل الشعار على الفاتح', 'تنزيل الشعار شفافاً'],
       brandNote: 'الشعار الرسمي كما هو: الحروف بالأبيض على الداكن (وبالأسود على الفاتح) والعلامة المائلة بأحمر الشعار. حوله لغة «إطار التحقق»: زوايا عدسة، وخط مسح يكشف الشعار مرة واحدة، وشبكة خافتة جداً — طابع استخباري تقني هادئ لا يشتت المشاهد.',
       palette: [['الكحلي العميق', '#06101D'], ['السطح', '#0E1F35'], ['أحمر الشعار', '#D50101'], ['أحمر الواجهة (لون الهوية)', '#F0353F'], ['النص', '#EAF2FF'], ['مضلل / زائف', '#FF3B5C'], ['الحقيقة / صحيح', '#2BE38A'], ['الادعاء', '#FFB020'], ['خارج السياق', '#A78BFA']],
@@ -2439,7 +2548,7 @@
     },
     en: {
       appName: 'Dahd Studio', tagline: 'Stating the truth, exposing the rumor', langBtn: 'العربية',
-      fVertical: 'Vertical video', fHorizontal: 'Horizontal video', fPost45: 'Post 4:5', fPost34: 'Post 3:4', fPost11: 'Post 1:1', expSlides: 'All carousel slides (.zip)', expSlidesHint: 'One PNG per slide, in order', tSlides: (a, b) => `Exporting slide ${a} / ${b}`,
+      kFact: 'Fact-check', kNews: 'News', fVertical: 'Vertical', fHorizontal: 'Horizontal', fPost45: 'Post 4:5', fPost34: 'Post 3:4', fPost11: 'Post 1:1', expSlides: 'All carousel slides (.zip)', expSlidesHint: 'One PNG per slide, in order', tSlides: (a, b) => `Exporting slide ${a} / ${b}`,
       undo: 'Undo', redo: 'Redo', settingsMenu: 'Settings ▾', saveJson: 'Save case (.json)', saveJsonHint: 'Texts and settings (media files not included)',
       loadJson: 'Open a saved case…', newCase: 'New case', newCaseHint: 'Clears texts and media, keeps identity and settings',
       exportMenu: 'Export ▾', expMp4: 'MP4 video', expMp4Hint: 'Frame-accurate, with clip sound and music', expSeq: 'PNG sequence (.zip)', expSeqHint: 'Every frame + audio.wav',
@@ -2455,8 +2564,9 @@
         audio: ['Sound', 'Sound', 'Background music, technical sound effects and the clips’ sound.'],
         style: ['Identity', 'Identity', 'Colors, text size and the fixed elements.'],
         brand: ['Guide', 'Brand guide', 'Logo, colors and type, with logo downloads.'],
+        news: ['News', 'News video', 'A news video for posting: the footage full screen, a red title tag, then dated captions one after another, then the outro.'],
         design: ['Designs', 'Design templates', 'Post designs: fact-check summary, carousel with a cover, rumor alert, verification tips, weekly roundup and quote.'] },
-      secs: { claimMain: '1 · Opening question', misleadMain: '3 · Misleading claim & post', truthMain: '2 · Truth & source', post: 'Misleading post', paste: 'Quick paste', claim: 'Question / claim', verdict: 'Verdict', truth: 'Truth text', mislead: 'Misleading claim', meta: 'Case details',
+      secs: { newsClip: 'News footage', newsText: 'Title & captions', claimMain: '1 · Opening question', misleadMain: '3 · Misleading claim & post', truthMain: '2 · Truth & source', post: 'Misleading post', paste: 'Quick paste', claim: 'Question / claim', verdict: 'Verdict', truth: 'Truth text', mislead: 'Misleading claim', meta: 'Case details',
         claimMedia: 'Clip or image', truthSource: 'Original source', truthMedia: 'Article video & page screenshot', labels: 'Labels', timing: 'Length', ident: 'Identity', social: 'Other platforms (optional)', show: 'Elements',
         intro: 'Intro', question: 'Audience question', outro: 'Outro', link: 'Platform page', music: 'Background music', sfx: 'Sound effects', mix: 'Levels', logo: 'Logo', palette: 'Colors', type: 'Type', video: 'Video' },
       pasteHint: 'Paste in the team format: the question, then «الحقيقة:» text and link, then «مضلل:» text and link.',
@@ -2472,7 +2582,7 @@
         showIntro: 'Show the intro', showOutro: 'Show the outro', introDur: 'Intro length', claimDur: 'Claim length (0 = auto)',
         truthDur: 'Truth length (0 = auto)', outroDur: 'Outro length', fps: 'Frame rate', mediaVolume: 'Clip sound', musicVolume: 'Music volume',
         musicFadeIn: 'Music fade in (s)', musicFadeOut: 'Music fade out (s)', truthMediaMode: 'Without a screenshot', mediaFit: 'Media in the frame',
-        postPlatform: 'Post frame', postName: 'Account / page name', postHandle: 'Handle (without @)', postText: 'Post text', postDate: 'Date and time', postLikes: 'Likes', postReposts: 'Reposts / shares', postReplies: 'Replies / comments', postViews: 'Views', postVerified: 'Verified account', postBoxTag: 'Tag on the post-text box', coverTitle: 'Cover title (empty = the question)', coverSub: 'Swipe line', showSummary: 'Summary slide', conclusion: 'Summary text (empty = truth text)', alertTag: 'Alert band text', tipsTitle: 'Title', tipsText: 'Tips', roundupTitle: 'Title', roundupSub: 'Second line (empty = date)', roundupItems: 'Claims', quoteText: 'Statement', quoteName: 'Speaker', quoteRole: 'Role', quoteTag: 'Statement tag', claimQrTag: 'Post link label before the stamp', misleadTag: 'Label after the stamp (empty = «منشور» + verdict)' },
+        postPlatform: 'Post frame', postName: 'Account / page name', postHandle: 'Handle (without @)', postText: 'Post text', postDate: 'Date and time', postLikes: 'Likes', postReposts: 'Reposts / shares', postReplies: 'Replies / comments', postViews: 'Views', postVerified: 'Verified account', postBoxTag: 'Tag on the post-text box', newsTitle: 'Title (red tag at the start)', newsCaptions: 'Captions — one per line', newsDate: 'Date (empty = today)', newsSource: 'Source (optional, at the bottom)', newsDur: 'News length (0 = clip or text length)', newsUrl: 'X link of the clip (fetched automatically)', coverTitle: 'Cover title (empty = the question)', coverSub: 'Swipe line', showSummary: 'Summary slide', conclusion: 'Summary text (empty = truth text)', alertTag: 'Alert band text', tipsTitle: 'Title', tipsText: 'Tips', roundupTitle: 'Title', roundupSub: 'Second line (empty = date)', roundupItems: 'Claims', quoteText: 'Statement', quoteName: 'Speaker', quoteRole: 'Role', quoteTag: 'Statement tag', claimQrTag: 'Post link label before the stamp', misleadTag: 'Label after the stamp (empty = «منشور» + verdict)' },
       verdicts: { misleading: 'Misleading', false: 'False', fabricated: 'Fabricated', context: 'Out of context', partly: 'Inaccurate', unverified: 'Unverified', true: 'True' },
       chips: { musicTrack: { investigative: 'Investigative', news: 'News', custom: 'Own file', none: 'None' }, truthView: { auto: 'Auto', article: 'Article card', shot: 'Page screenshot', media: 'Clip / image' }, postPlatform: { auto: 'Auto from the link', x: 'X', facebook: 'Facebook', none: 'No frame' }, truthMediaMode: { auto: 'Auto', own: 'Its screenshot only', claim: 'Circulating clip', none: 'None' }, mediaFit: { cover: 'Fill', contain: 'Whole picture' }, fps: { '25': '25 fps', '30': '30 fps' } },
       slot: { cover: ['Main picture', 'For the cover, the alert or the speaker’s photo. Without it, the circulating clip’s picture is used.'], claim: ['Circulating clip / image', 'Fetched automatically from an X link, or upload it here (a video or a screenshot of the post).'], truth: ['Article video (or picture)', 'Optional. Download the article’s video or screen-record it and upload it here; it plays inside the article card instead of the picture.'], shot: ['Article page screenshot', 'Taken automatically when fetching, or upload one. Choose “Page screenshot” to show it.'], mislead: ['Misleading post video or screenshot', 'Optional. When empty, the circulating clip plays inside the post frame. Upload a screenshot here (with “No frame”) or a different video.'] },
@@ -2489,7 +2599,7 @@
       main: { all: 'Fetch the post and the article', none: 'Not fetched yet', clip: s => `${s}s video`, shot: 'page screenshot', pic: 'article picture', edit: 'More details in the slide’s tab' },
       upload: 'Upload…', remove: 'Remove', empty: 'No file', autoDur: s => `auto: ${s}s`,
       musicUp: 'Choose a music file…', musicNone: 'No file chosen.', sfxHint: 'Generated effects on every move: transitions, scans, text and QR codes appearing, the stamp hit and the outro hit. The music is generated too: no rights, no files, works offline.', mediaHint: 'Clip sound is off by default. Raise it to hear the circulating clip.',
-      sceneNames: { intro: 'Intro', claim: 'Claim', truth: 'Truth', mislead: 'Misleading', question: 'Audience', outro: 'Outro' },
+      sceneNames: { news: 'News', intro: 'Intro', claim: 'Claim', truth: 'Truth', mislead: 'Misleading', question: 'Audience', outro: 'Outro' },
       logoDl: ['Download logo on dark', 'Download logo on light', 'Download transparent logo'],
       brandNote: 'The official logo as is: white letters on dark (black on light) with the slanted mark in logo red. Around it, the “verification frame” language: viewfinder corners, one scan line that reveals the logo, a faint grid — a calm, technical intelligence feel that never distracts.',
       palette: [['Deep navy', '#06101D'], ['Surface', '#0E1F35'], ['Logo red', '#D50101'], ['Screen red (brand)', '#F0353F'], ['Text', '#EAF2FF'], ['Misleading / false', '#FF3B5C'], ['Truth / true', '#2BE38A'], ['Claim', '#FFB020'], ['Out of context', '#A78BFA']],
@@ -2526,7 +2636,7 @@
 
   // ================================================== timeline
   const scrub = $('#scrub');
-  const SCENE_COL = { intro: '#8EA4C2', claim: '#FFB020', truth: '#2BE38A', mislead: '#FF3B5C', question: '#8EA4C2', outro: '#8EA4C2' };
+  const SCENE_COL = { news: '#FF3B5C', intro: '#8EA4C2', claim: '#FFB020', truth: '#2BE38A', mislead: '#FF3B5C', question: '#8EA4C2', outro: '#8EA4C2' };
   function updateSlidebar(){
     const bar = $('#slidebar'), car = !st.isVideo() && st.params.design === 'carousel';
     bar.hidden = !car; $('#expSlides').hidden = !car;
@@ -2650,6 +2760,7 @@
   const ICONS = {
     case: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
     intro: '<path d="M5 4l14 8-14 8z"/>',
+    news: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h10M7 11h6"/>',
     claim: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
     truth: '<path d="M4 12.5l5 5L20 6.5"/>',
     mislead: '<path d="M6 6l12 12M18 6 6 18"/>',
@@ -2660,14 +2771,14 @@
     brand: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M14 17h6M17 14v6"/>',
     design: '<rect x="3" y="4" width="8" height="10" rx="1.5"/><rect x="13" y="4" width="8" height="6" rx="1.5"/><rect x="13" y="12" width="8" height="8" rx="1.5"/><rect x="3" y="16" width="8" height="4" rx="1.5"/>'
   };
-  const TAB_ORDER = ['case', 'design', 'intro', 'claim', 'truth', 'mislead', 'question', 'outro', 'audio', 'style', 'brand'];
-  const TAB_SCENE = { intro: ['intro', 0.9], claim: ['claim', 2.2], truth: ['truth', 2.4], mislead: ['mislead', 2.6], question: ['question', 1.6], outro: ['outro', 2.6] };
+  const tabOrder = () => st.params.videoKind === 'news' ? ['news', 'intro', 'outro', 'audio', 'style', 'brand'] : ['case', 'intro', 'claim', 'truth', 'mislead', 'question', 'outro', 'audio', 'style', 'brand'];
+  const TAB_SCENE = { news: ['news', 3.2], intro: ['intro', 0.9], claim: ['claim', 2.2], truth: ['truth', 2.4], mislead: ['mislead', 2.6], question: ['question', 1.6], outro: ['outro', 2.6] };
   let activeTab = 'case';
-  const RANGES = { textScale: [0.7, 1.4, 0.01], introDur: [0.8, 5, 0.1], claimDur: [0, 30, 0.5], truthDur: [0, 30, 0.5], misleadDur: [0, 30, 0.5], questionDur: [1.5, 8, 0.1], outroDur: [2, 8, 0.1],
+  const RANGES = { newsDur: [0, 120, 0.5], textScale: [0.7, 1.4, 0.01], introDur: [0.8, 5, 0.1], claimDur: [0, 30, 0.5], truthDur: [0, 30, 0.5], misleadDur: [0, 30, 0.5], questionDur: [1.5, 8, 0.1], outroDur: [2, 8, 0.1],
     mediaVolume: [0, 1, 0.01], musicVolume: [0, 1, 0.01], sfxVolume: [0, 1, 0.01], musicFadeIn: [0, 6, 0.1], musicFadeOut: [0, 6, 0.1] };
   const CHECKS = ['showSummary', 'showMislead', 'truthIsVideo', 'showHud', 'showGrid', 'showProgressBar', 'showIntro', 'showQuestion', 'showOutro', 'postVerified', 'sfx'];
-  const TEXTAREAS = ['caseTitle', 'truthText', 'misleadText', 'postText', 'truthHeadline', 'conclusion', 'tipsText', 'roundupItems', 'quoteText', 'coverTitle'];
-  const URLS = ['truthUrl', 'misleadUrl', 'outroUrl'];
+  const TEXTAREAS = ['newsCaptions', 'caseTitle', 'truthText', 'misleadText', 'postText', 'truthHeadline', 'conclusion', 'tipsText', 'roundupItems', 'quoteText', 'coverTitle'];
+  const URLS = ['truthUrl', 'misleadUrl', 'outroUrl', 'newsUrl'];
   const CHIPSEL = { musicTrack: ['investigative', 'news', 'custom', 'none'], truthView: ['auto', 'article', 'shot', 'media'], postPlatform: ['auto', 'x', 'facebook', 'none'], truthMediaMode: ['auto', 'own', 'claim', 'none'], mediaFit: ['cover', 'contain'], fps: ['25', '30'] };
   let inputs = {};
   const lab = k => esc((L().L && L().L[k]) || k);
@@ -2763,6 +2874,13 @@
   }
   const DESIGNS = ['factcheck', 'carousel', 'alert', 'tips', 'roundup', 'quote'];
   const TABS = {
+    news(box){
+      const c = sec(box, 'newsClip');
+      urlRow(c, 'newsUrl', L().post.fetch, () => fetchPost(st.params.newsUrl), v => { if (xStatus(v)) fetchPost(v); });
+      slotCard(c, 'claim'); keys(c, ['mediaVolume']);
+      keys(sec(box, 'newsText'), ['newsTitle', 'newsCaptions', 'newsDate', 'newsSource', 'newsDur']);
+      box.querySelector('.sec:last-child').insertAdjacentHTML('beforeend', `<div class="hint">${esc(lang === 'ar' ? 'كل سطر تعليق يظهر بالتتابع. لتحديد مدة تعليق بعينه أضف في آخره | ثم الثواني، مثل: «النص | 4».' : 'Each line is a caption shown in turn. To set one caption’s length, end it with | and the seconds, e.g. “text | 4”.')}</div>`);
+    },
     design(box){
       const D = L().designs, cur = st.params.design;
       const g = sec(box, 'ident'); g.querySelector('h3').textContent = L().tabs.design[1];
@@ -3014,7 +3132,8 @@
 
   function buildRail(){
     const rail = $('#rail'); rail.querySelectorAll('.tab').forEach(b => b.remove());
-    TAB_ORDER.forEach(id => {
+    if (!tabOrder().includes(activeTab)) activeTab = tabOrder()[0];
+    tabOrder().forEach(id => {
       const b = document.createElement('button'); b.className = 'tab' + (id === activeTab ? ' on' : '');
       b.innerHTML = `<svg class="i" viewBox="0 0 24 24">${ICONS[id]}</svg><span>${esc(L().tabs[id][0])}</span>`;
       b.onclick = () => { activeTab = id; rail.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b)); renderPanel(); $('#panel').scrollTop = 0; const js = TAB_SCENE[id]; if (js && !st.playing) jumpTo(js[0], js[1]); };
@@ -3031,6 +3150,7 @@
     const p = st.params;
     Object.entries(inputs).forEach(([k, c]) => { if (k in p) c.value = p[k]; });
     document.querySelectorAll('#fmtSeg button').forEach(b => b.classList.toggle('on', b.dataset.f === p.format));
+    document.querySelectorAll('#kindSeg button').forEach(b => b.classList.toggle('on', b.dataset.k === (p.videoKind || 'factcheck')));
     const ad = $('#autoDurs');
     if (ad) { const tl = st.timeline(); ad.textContent = tl.scenes.map(s => `${L().sceneNames[s.id]}: ${s.dur.toFixed(1)}s`).join(' · ') + ` — ${tl.seconds.toFixed(1)}s`; }
     updateTimeline(); histBtns();
@@ -3218,7 +3338,8 @@
   document.querySelectorAll('.menu .list button').forEach(b => b.onclick = () => { document.querySelectorAll('.menu').forEach(x => x.classList.remove('open')); actions[b.dataset.act](); });
 
   // ================================================== format + language + persistence
-  document.querySelectorAll('#fmtSeg button').forEach(b => b.onclick = () => { pause(); update({ format: b.dataset.f }); fit(); if (st.isVideo()) jumpTo('claim', -0.5); });
+  document.querySelectorAll('#fmtSeg button').forEach(b => b.onclick = () => { pause(); update({ format: b.dataset.f }); fit(); jumpTo(st.params.videoKind === 'news' ? 'news' : 'claim', st.params.videoKind === 'news' ? 3.2 : -0.5); });
+  document.querySelectorAll('#kindSeg button').forEach(b => b.onclick = () => { pause(); update({ videoKind: b.dataset.k }); activeTab = tabOrder()[0]; buildRail(); renderPanel(); seekTo(0); });
   function applyLang(){
     document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.title = t('appName');
@@ -3230,7 +3351,7 @@
   $('#langBtn').onclick = () => { lang = lang === 'ar' ? 'en' : 'ar'; try { localStorage.setItem('dahd-lang', lang); } catch (e) {} applyLang(); };
   let pt = 0;
   function persist(){ clearTimeout(pt); pt = setTimeout(() => { try { localStorage.setItem(STORE, JSON.stringify(st.toJSON())); } catch (e) {} }, 400); }
-  try { const s = JSON.parse(localStorage.getItem(STORE) || 'null'); if (s) st.load(s); } catch (e) {}
+  try { const s = JSON.parse(localStorage.getItem(STORE) || 'null'); if (s) { if (!/^(vertical|horizontal)$/.test(s.format)) s.format = 'vertical'; st.load(s); } } catch (e) {}
 
   // offline app (when served from the website)
   const isSite = !!document.querySelector('link[rel=manifest]') && (location.protocol === 'https:' || location.hostname === 'localhost');
@@ -3248,6 +3369,7 @@
     if (!m) return false;
     let text = ''; try { text = decodeURIComponent(m[1]); } catch (e) { return false; }
     history.replaceState(null, '', location.pathname + location.search);
+    if (st.params.videoKind !== 'factcheck') update({ videoKind: 'factcheck' });
     activeTab = 'case'; buildRail(); renderPanel();
     const box = $('#pasteBox'); if (!box) return false;
     box.value = text; $('#pasteBtn').click();

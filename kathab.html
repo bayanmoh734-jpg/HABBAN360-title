@@ -371,7 +371,7 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
     { group: 'Tag', key: 'tagPulse', label: 'Blinking live dot', type: 'checkbox' },
 
     { group: 'Social', key: 'showSocial', label: 'Show platform icons with the source text', type: 'checkbox' },
-    { group: 'Social', key: 'socialScale', label: 'Icon size (× source text)', type: 'range', min: 0.6, max: 2.2, step: 0.01 },
+    { group: 'Social', key: 'socialScale', label: 'Icon size (× source text)', type: 'range', min: 0.4, max: 1.6, step: 0.01 },
     { group: 'Social', key: 'socialIcons', label: 'Icons', type: 'icons' },
     { group: 'Social', key: 'socialHandle', label: 'Account name / handle', type: 'text' },
     { group: 'Social', key: 'socialColor', label: 'Icon & text color', type: 'color' },
@@ -385,6 +385,9 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
     { group: 'End card', key: 'endDur', label: 'End card length (s)', type: 'range', min: 1.5, max: 6, step: 0.1 },
     { group: 'End card', key: 'endText', label: 'End card line', type: 'text' },
     { group: 'End card', key: 'endBg', label: 'End card color (empty = brand)', type: 'color' },
+    { group: 'End card', key: 'endIcons', label: 'Platforms on the end card', type: 'icons' },
+    { group: 'End card', key: 'endHandle', label: 'Username', type: 'text' },
+    { group: 'End card', key: 'endSite', label: 'Website', type: 'text' },
 
     { group: 'Source', key: 'showSource', label: 'Show source', type: 'checkbox' },
     { group: 'Source', key: 'sourceSize', label: 'Font size', type: 'range', min: 12, max: 120, step: 1 },
@@ -450,8 +453,8 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
     logoShadow: true, logoShadowColor: '#FFFFFF', logoShadowX: 3, logoShadowY: 5, logoShadowBlur: 0,
     showTag: false, tagText: 'عاجل', tagColor: '#E11D2E', tagTextColor: '#FFFFFF', tagScale: 1, tagPulse: true,
     showSocial: false, socialIcons: 'x,facebook,instagram', socialHandle: '', socialColor: '#FFFFFF', socialBg: '#000000',
-    socialBgOpacity: 0.35, socialSize: 44, socialAnim: 'slide', socialScale: 1.15,
-    endCard: true, endDur: 3, endText: 'تابعونا على منصاتنا', endBg: '',
+    socialBgOpacity: 0.35, socialSize: 44, socialAnim: 'slide', socialScale: 0.8,
+    endCard: true, endDur: 3, endText: 'تابعونا على منصاتنا', endBg: '', endIcons: 'x,instagram,facebook', endHandle: 'kathab_platform', endSite: 'kathab.net',
     showProgress: false, progressColor: BRAND, progressWidth: 14, progressStart: 'top', progressDir: 'cw', progressTrack: 0.18,
     speed: 1, sourceRotation: '-90', outro: true, matchFootage: true, logoFade: 10,
     bgFit: 'cover', bgScale: 100, bgX: 0, bgY: 0, bgInExport: true, matteColor: '#000000',
@@ -728,15 +731,15 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
       ctx.rotate((parseFloat(p.sourceRotation) || 0) * Math.PI / 180);
       const dir = rtl ? -1 : 1;
       ctx.fillStyle = p.sourceColor;
-      // platform icons travel with the source: on its line, in its colour, right after the text (away from the logo), kept upright
+      // platform icons travel with the source: on its line, in its colour, just before the text starts, kept upright
       const ids = p.showSocial ? String(p.socialIcons || '').split(',').map(x => x.trim()).filter(x => SOCIAL_ICONS[x]) : [];
       if (ids.length) {
-        const S = p.sourceSize * (p.socialScale || 1.15), gap = S * 0.4, lead = S * 0.7, total = ctx.measureText(text).width;
+        const S = p.sourceSize * (p.socialScale || 0.8), gap = S * 0.45, lead = S * 0.6;
         const rot = (parseFloat(p.sourceRotation) || 0) * Math.PI / 180;
         ids.forEach((id, i) => {
-          const t = easeOutCubic(prog(f, 8 + i * 1.5, 9));
+          const t = easeOutCubic(prog(f, 1 + i * 1.2, 8));
           if (t <= 0) return;
-          const c = dir * (total + lead + i * (S + gap) + S / 2);
+          const c = -dir * (lead + (ids.length - 1 - i) * (S + gap) + S / 2);
           const path = iconPaths[id] || (iconPaths[id] = new Path2D(SOCIAL_ICONS[id]));
           const k = 0.6 + 0.4 * easeOutBack(t);
           ctx.save(); ctx.globalAlpha = p.sourceOpacity * t; ctx.translate(c, 0); ctx.rotate(-rot); ctx.scale(k * S / 24, k * S / 24); ctx.translate(-12, -12); ctx.fill(path); ctx.restore();
@@ -1071,10 +1074,11 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
           ctx.restore();
         }
         // accounts
-        const ids = String(p.socialIcons || '').split(',').map(x => x.trim()).filter(x => SOCIAL_ICONS[x]);
-        const handle = String(p.socialHandle || '').trim();
+        const ids = String(p.endIcons == null ? p.socialIcons : p.endIcons || '').split(',').map(x => x.trim()).filter(x => SOCIAL_ICONS[x]);
+        const handle = String(p.endHandle == null ? p.socialHandle : p.endHandle || '').trim();
+        const site = String(p.endSite || '').trim();
         const ip = prog(lt, 1.05, 0.6);
-        if ((ids.length || handle) && ip > 0) {
+        if ((ids.length || handle || site) && ip > 0) {
           const S = (wide ? 50 : 58) * u, gap = S * 0.62, rowY = cy + lh / 2 + (p.endText ? 190 : 120) * u;
           const w = ids.length * S + Math.max(0, ids.length - 1) * gap;
           ctx.save(); ctx.fillStyle = '#FFFFFF';
@@ -1090,6 +1094,16 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
             ctx.font = `${p.fontWeight} ${Math.round(34 * u)}px ${p.fontFamily}`; ctx.direction = RTL_RE.test(handle) ? 'rtl' : 'ltr';
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(255,255,255,0.9)';
             ctx.fillText(handle, W / 2, rowY + (ids.length ? S + 52 * u : 0));
+          }
+          if (site) {                          // the website, with a small globe
+            ctx.globalAlpha = easeOutCubic(prog(lt, 1.5, 0.4));
+            const sy = rowY + (ids.length ? S + 52 * u : 0) + (handle ? 64 * u : 0);
+            ctx.font = `${p.fontWeight} ${Math.round(32 * u)}px ${p.fontFamily}`; ctx.direction = 'ltr';
+            const sw = ctx.measureText(site).width, gr = 15 * u, gx = W / 2 - (sw + gr * 2 + 14 * u) / 2 + gr;
+            ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2.4 * u;
+            ctx.beginPath(); ctx.arc(gx, sy, gr, 0, 7); ctx.moveTo(gx - gr, sy); ctx.lineTo(gx + gr, sy); ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(gx, sy, gr * 0.45, gr, 0, 0, 7); ctx.stroke();
+            ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(site, gx + gr + 14 * u, sy + 1 * u);
           }
           ctx.restore();
         }
@@ -1823,7 +1837,7 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
         showTag: 'إظهار الوسم (مثل «عاجل»)', tagText: 'نص الوسم', tagColor: 'لون الوسم', tagTextColor: 'لون نص الوسم', tagScale: 'حجم الوسم', tagPulse: 'نقطة بث وامضة',
         showSocial: 'إظهار أيقونات المنصات مع نص المصدر', socialScale: 'حجم الأيقونات (نسبة إلى نص المصدر)', socialIcons: 'الأيقونات', socialHandle: 'اسم الحساب', socialColor: 'لون الأيقونات والنص', socialBg: 'الخلفية',
         socialBgOpacity: 'شفافية الخلفية', socialSize: 'الحجم', socialX: 'المركز الأفقي', socialY: 'المركز العمودي',
-        endCard: 'بطاقة ختامية (الشعار + الحسابات) في النهاية', endDur: 'مدة البطاقة الختامية (ث)', endText: 'سطر البطاقة الختامية', endBg: 'لون البطاقة (فارغ = لون الهوية)',
+        endCard: 'بطاقة ختامية (الشعار + الحسابات) في النهاية', endIcons: 'منصات كثب في البطاقة', endHandle: 'اسم المستخدم', endSite: 'الموقع', endDur: 'مدة البطاقة الختامية (ث)', endText: 'سطر البطاقة الختامية', endBg: 'لون البطاقة (فارغ = لون الهوية)',
         showSource: 'إظهار المصدر', sourceSize: 'حجم خط المصدر', sourceRotation: 'الاتجاه', sourceX: 'نقطة البداية أفقياً', sourceY: 'نقطة البداية عمودياً',
         showGlow: 'إظهار التوهج', glowRest: 'الارتفاع بعد الاستقرار', glowPeak: 'أقصى ارتفاع', glowRamp: 'طول التدرج (النعومة)',
         showProgress: 'إظهار إطار التقدم (يتبع زمن الفيديو)', progressColor: 'اللون', progressWidth: 'السماكة', progressStart: 'يبدأ من', progressDir: 'الاتجاه', progressTrack: 'شفافية المسار',
@@ -2278,7 +2292,7 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
     ],
     motion: [
       { s: 'reveal', custom: animSection },
-      { s: 'endCard', keys: ['endCard', 'endDur', 'endText', 'socialHandle', 'endBg'] },
+      { s: 'endCard', keys: ['endCard', 'endDur', 'endText', 'endIcons', 'endHandle', 'endSite', 'endBg'] },
       { s: 'timing', keys: ['outro', 'matchFootage', 'duration', 'fps', 'speed', 'logoFade'] }
     ],
     media: [
@@ -2368,11 +2382,12 @@ window.KATHAB_SAMPLE_BG='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD
       case 'icons': {
         const all = KathabTitle.SOCIAL_ORDER;
         w = el(`<label>${lab}</label><div class="chips icons">${all.map(id => `<button data-v="${id}" title="${id}"><svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="${KathabTitle.SOCIAL_ICONS[id]}"/></svg></button>`).join('')}</div>`);
-        const sel = () => String(tpl.params.socialIcons || '').split(',').filter(Boolean);
+        const sel = () => String(tpl.params[key] || '').split(',').filter(Boolean);
         w.querySelectorAll('button').forEach(b => b.onclick = () => {
           const cur = sel(), id = b.dataset.v;
           const next = cur.includes(id) ? cur.filter(x => x !== id) : cur.concat(id);
-          update({ socialIcons: next.join(','), showSocial: next.length ? true : tpl.params.showSocial });
+          if (key === 'socialIcons') update({ socialIcons: next.join(','), showSocial: next.length ? true : tpl.params.showSocial });
+          else { update({ [key]: next.join(',') }); seekTo(tpl.params.duration - 6); }
         });
         ctl = { set value(v){ const cur = String(v || '').split(','); w.querySelectorAll('button').forEach(b => b.classList.toggle('on', cur.includes(b.dataset.v))); } };
         break; }
