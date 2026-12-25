@@ -1,7 +1,7 @@
 // Studios (Kathab + Dahd) — one offline copy for the whole site.
 // First visit (online): every page of the site is saved on the device.
 // Later visits: pages open from that copy, with or without internet, and refresh in the background.
-const CACHE = 'studios-v5-haban1';
+const CACHE = 'studios-v6-haban360';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
   './kathab.html', './haban.html', './dahd.html', './design.html', './form.html'];
 
