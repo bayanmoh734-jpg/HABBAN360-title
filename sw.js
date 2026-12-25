@@ -1,9 +1,9 @@
 // Studios (Kathab + Dahd) — one offline copy for the whole site.
 // First visit (online): every page of the site is saved on the device.
 // Later visits: pages open from that copy, with or without internet, and refresh in the background.
-const CACHE = 'studios-v4';
+const CACHE = 'studios-v5-haban1';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
-  './kathab.html', './dahd.html', './design.html', './form.html'];
+  './kathab.html', './haban.html', './dahd.html', './design.html', './form.html'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
