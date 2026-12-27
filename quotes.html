@@ -64,7 +64,75 @@ canvas#out{max-width:100%;max-height:calc(100vh - 130px);width:auto;height:auto}
 .look span{display:block;font-size:12.5px;margin-top:6px;line-height:1.5}
 .look.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);color:#fff;font-weight:700}
 .look:hover{border-color:var(--accent2)}
-@media(max-width:900px){body{overflow:auto}main{grid-template-columns:1fr;height:auto}aside{order:2;border-inline-end:none;border-top:1px solid var(--line)}#stage{order:1;min-height:60vh}canvas#out{max-height:72vh}}
+/* Keep the poster in view while the tools scroll independently. */
+@media (max-width:900px), (max-width:1024px) and (pointer:coarse){
+  html{overflow:hidden}
+  body{
+    position:fixed;inset:var(--editor-top,0px) 0 auto;
+    height:100vh;height:var(--editor-height,100dvh);
+    display:flex;flex-direction:column;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
+  header{flex:none;padding:7px 10px;gap:6px}
+  .brand{gap:7px;min-width:0}
+  .brand b{font-size:14px}
+  .brand small{display:none}
+  .mark{width:32px;height:32px}
+  .mark img{width:24px}
+  header .btn{flex:none;font-size:13px;padding:7px 9px;min-height:38px}
+  body.short-edit header{display:none}
+  main{
+    flex:1;min-height:0;height:auto;
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:46% minmax(0,1fr);
+    grid-template-areas:"preview" "tools";
+  }
+  #stage{
+    grid-area:preview;min-height:0;min-width:0;overflow:hidden;padding:10px;
+  }
+  #frame{display:contents}
+  canvas#out{
+    display:block;flex:none;max-height:100%;max-width:100%;
+    border-radius:5px;box-shadow:0 6px 22px #0006;
+  }
+  #panel{
+    grid-area:tools;min-width:0;min-height:0;overscroll-behavior-y:contain;
+    border-inline-end:0;border-top:1px solid var(--line);
+    padding:0 12px calc(24px + env(safe-area-inset-bottom));
+    scroll-padding-block:12px;
+  }
+  #panel .sec{padding:10px 0}
+  #panel h3{margin:0 0 7px}
+  #panel .sec:first-child h3::after{
+    content:"اسحب لاستعراض القوالب";float:left;color:var(--muted);font-size:12px;font-weight:400;
+  }
+  #panel .sec:first-child .hint{display:none}
+  #tplGallery{
+    display:flex;overflow-x:auto;gap:8px;padding:2px 2px 5px;scroll-snap-type:x proximity;
+    scrollbar-width:thin;scrollbar-color:var(--line) transparent;
+  }
+  .look{flex:0 0 102px;padding:5px;scroll-snap-align:start;scroll-margin-inline:2px}
+  .look canvas{height:76px;object-fit:contain;background:transparent}
+  .look span{font-size:12px;line-height:1.35;margin-top:4px;min-height:2.7em}
+  .f textarea[dir=auto],.f input[type=text],.f select{font-size:16px}
+  .f textarea[dir=auto]{min-height:0;height:clamp(72px,22vh,106px);line-height:1.45}
+  .f input[type=range],.chips button{min-height:36px}
+  body.short-edit #stage{padding:6px}
+  body.short-edit .f textarea[dir=auto]{height:min(96px,32vh)}
+  @media (max-width:360px){
+    header{gap:4px;padding-inline:7px}
+    header .btn{padding-inline:6px}
+    .brand b{font-size:12px}
+    .mark{display:none}
+  }
+  @media (min-width:560px) and (orientation:landscape){
+    main{
+      grid-template-columns:minmax(0,1fr) 44%;grid-template-rows:minmax(0,1fr);
+      grid-template-areas:"tools preview";
+    }
+    #panel{border-top:0;border-inline-end:1px solid var(--line)}
+  }
+}
 </style>
 </head>
 <body>
@@ -803,6 +871,45 @@ logoImg.onload = () => { draw(); scheduleThumbs(); };
 syncUI(); draw();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { draw(); scheduleThumbs(); });
 window.habanQuotes = { params, draw, exportImage, loadImageFile, setParam: (k, v) => setParam(k, v), get imgs() { return { main: imgMain, person: imgPerson }; } };
+// Mobile keyboards can resize just the visual viewport and pan the page.
+{
+  const mobile = matchMedia('(max-width:900px), (max-width:1024px) and (pointer:coarse)');
+  const panel = document.getElementById('panel');
+  const viewport = window.visualViewport;
+  let pending = 0;
+  function fitEditor() {
+    pending = 0;
+    const body = document.body;
+    if (!mobile.matches) {
+      body.style.removeProperty('--editor-height');
+      body.style.removeProperty('--editor-top');
+      body.classList.remove('short-edit');
+      return;
+    }
+    if (viewport && viewport.scale > 1.01) return; // Preserve pinch zoom.
+    const height = viewport ? viewport.height : window.innerHeight;
+    body.style.setProperty('--editor-height', height + 'px');
+    body.style.setProperty('--editor-top', (viewport ? viewport.offsetTop : 0) + 'px');
+    const field = document.activeElement;
+    const editing = panel.contains(field) && field.matches('textarea,input[type="text"]');
+    body.classList.toggle('short-edit', editing && height < 540);
+    if (!editing) return;
+    const box = field.getBoundingClientRect();
+    const area = panel.getBoundingClientRect();
+    const gap = Math.min(24, Math.max(0, (area.height - box.height) / 2));
+    if (box.bottom > area.bottom - gap) panel.scrollTop += box.bottom - area.bottom + gap;
+    else if (box.top < area.top + gap) panel.scrollTop += box.top - area.top - gap;
+  }
+  function scheduleFit() {
+    if (!pending) pending = requestAnimationFrame(fitEditor);
+  }
+  window.addEventListener('resize', scheduleFit);
+  viewport?.addEventListener('resize', scheduleFit);
+  viewport?.addEventListener('scroll', scheduleFit);
+  panel.addEventListener('focusin', scheduleFit);
+  panel.addEventListener('focusout', scheduleFit);
+  fitEditor();
+}
 </script>
 </body>
 </html>
